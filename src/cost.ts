@@ -1,50 +1,36 @@
 /**
  * Cost Calculation Module
- * Handles pricing and cost formatting for DeepSeek API requests
- *
- * Model-aware pricing per 1M tokens (USD):
- * - deepseek-chat / deepseek-reasoner (V3.2): cache hit $0.028, cache miss $0.28, output $0.42
- * - New models can be added to MODEL_PRICING as they become available
+ * Provider-agnostic cost calculation using per-model pricing from the provider registry.
  */
 
-/**
- * Pricing structure for a model
- */
-export interface ModelPricing {
-  cache_hit: number;
-  cache_miss: number;
-  output: number;
-}
+import { providerRegistry } from './providers/registry.js';
+import type { ModelPricing } from './providers/types.js';
 
-/** Default pricing (V3.2 unified) — used for unknown models */
+export type { ModelPricing };
+
+/** Default fallback pricing (USD per 1M tokens) */
 export const DEFAULT_PRICING: ModelPricing = {
-  cache_hit: 0.028,
-  cache_miss: 0.28,
+  input: 0.28,
   output: 0.42,
 };
 
-/** Backward-compatible alias */
-export const PRICING = DEFAULT_PRICING;
-
-/** Per-model pricing map. Add new models here as they become available. */
-export const MODEL_PRICING: Record<string, ModelPricing> = {
-  'deepseek-chat': { cache_hit: 0.028, cache_miss: 0.28, output: 0.42 },
-  'deepseek-reasoner': { cache_hit: 0.028, cache_miss: 0.28, output: 0.42 },
-};
-
 /**
- * Get pricing for a specific model. Falls back to DEFAULT_PRICING for unknown models.
+ * Get pricing for a model from the active provider.
+ * Falls back to DEFAULT_PRICING if no active provider or model not found.
  */
-export function getPricing(model?: string): ModelPricing {
-  if (model && model in MODEL_PRICING) {
-    return MODEL_PRICING[model];
+export function getPricing(modelId?: string): ModelPricing {
+  if (!modelId) return DEFAULT_PRICING;
+  try {
+    const provider = providerRegistry.getActive();
+    return provider.getPricing(modelId);
+  } catch {
+    // No active provider yet (e.g. during tests / sandbox scanning)
+    return DEFAULT_PRICING;
   }
-  return DEFAULT_PRICING;
 }
 
-/**
- * Cost breakdown for a request
- */
+// ─── Cost breakdown ────────────────────────────────────────────
+
 export interface CostBreakdown {
   inputCost: number;
   outputCost: number;
@@ -55,15 +41,17 @@ export interface CostBreakdown {
 
 /**
  * Calculate cost for a request based on token usage.
- * Supports V3.2 cache hit/miss pricing. If cache fields are absent,
- * treats all input tokens as cache miss (backward compatible).
+ * Supports cache-aware pricing (cache_hit field). Falls back gracefully.
  */
-export function calculateCost(usage: {
-  prompt_tokens: number;
-  completion_tokens: number;
-  prompt_cache_hit_tokens?: number;
-  prompt_cache_miss_tokens?: number;
-}, model?: string): CostBreakdown {
+export function calculateCost(
+  usage: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    prompt_cache_hit_tokens?: number;
+    prompt_cache_miss_tokens?: number;
+  },
+  modelId?: string
+): CostBreakdown {
   const {
     prompt_tokens,
     completion_tokens,
@@ -71,33 +59,29 @@ export function calculateCost(usage: {
     prompt_cache_miss_tokens,
   } = usage;
 
-  const pricing = getPricing(model);
+  const pricing = getPricing(modelId);
 
   let inputCost: number;
   let cacheHitRatio: number | undefined;
   let cacheSavings: number | undefined;
 
-  if (
+  const hasCacheData =
     prompt_cache_hit_tokens !== undefined &&
-    prompt_cache_miss_tokens !== undefined
-  ) {
-    // Cache-aware pricing
-    const hitCost =
-      (prompt_cache_hit_tokens / 1_000_000) * pricing.cache_hit;
-    const missCost =
-      (prompt_cache_miss_tokens / 1_000_000) * pricing.cache_miss;
+    prompt_cache_miss_tokens !== undefined;
+
+  if (hasCacheData && pricing.cache_hit !== undefined) {
+    const hitCost = (prompt_cache_hit_tokens! / 1_000_000) * pricing.cache_hit;
+    const missCost = (prompt_cache_miss_tokens! / 1_000_000) * pricing.input;
     inputCost = hitCost + missCost;
 
     if (prompt_tokens > 0) {
-      cacheHitRatio = prompt_cache_hit_tokens / prompt_tokens;
+      cacheHitRatio = prompt_cache_hit_tokens! / prompt_tokens;
     }
 
-    // Savings = what all-miss would cost minus actual cost
-    const allMissCost = (prompt_tokens / 1_000_000) * pricing.cache_miss;
+    const allMissCost = (prompt_tokens / 1_000_000) * pricing.input;
     cacheSavings = allMissCost - inputCost;
   } else {
-    // Backward compatible: treat all input as cache miss
-    inputCost = (prompt_tokens / 1_000_000) * pricing.cache_miss;
+    inputCost = (prompt_tokens / 1_000_000) * pricing.input;
   }
 
   const outputCost = (completion_tokens / 1_000_000) * pricing.output;
@@ -112,17 +96,11 @@ export function calculateCost(usage: {
 }
 
 /**
- * Format cost as readable USD string with optional cache savings info
+ * Format a cost breakdown as a human-readable USD string
  */
 export function formatCost(breakdown: CostBreakdown): string {
   const cost = breakdown.totalCost;
-  let formatted: string;
-
-  if (cost < 0.01) {
-    formatted = `$${cost.toFixed(4)}`;
-  } else {
-    formatted = `$${cost.toFixed(2)}`;
-  }
+  let formatted = cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
 
   if (
     breakdown.cacheHitRatio !== undefined &&

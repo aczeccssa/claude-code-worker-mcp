@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { createServer, version } from './server.js';
 
 describe('server', () => {
-  it('should create McpServer with correct name', () => {
+  it('should create McpServer', () => {
     const server = createServer();
     expect(server).toBeDefined();
   });
 
-  it('should export version from package.json', () => {
+  it('should export version', () => {
     expect(version).toBeDefined();
     expect(typeof version).toBe('string');
     expect(version).toMatch(/^\d+\.\d+\.\d+/);

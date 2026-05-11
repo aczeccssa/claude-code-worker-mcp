@@ -4,14 +4,14 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { DeepSeekClient } from '../deepseek-client.js';
+import type { LLMClient } from '../llm-client.js';
 import type { SessionStore } from '../session.js';
-import { registerChatTool } from './deepseek-chat.js';
-import { registerSessionsTool } from './deepseek-sessions.js';
+import { registerChatTool } from './llm-chat.js';
+import { registerSessionsTool } from './llm-sessions.js';
 
 export function registerAllTools(
   server: McpServer,
-  client: DeepSeekClient,
+  client: LLMClient,
   sessionStore: SessionStore
 ): void {
   registerChatTool(server, client, sessionStore);

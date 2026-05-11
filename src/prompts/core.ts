@@ -13,13 +13,10 @@ export function registerCorePrompts(server: McpServer): void {
     {
       title: 'Debug Code with Reasoning',
       description:
-        'Debug code issues using DeepSeek R1 reasoning model with step-by-step analysis',
+        'Debug code issues with step-by-step reasoning analysis',
       argsSchema: {
         code: z.string().describe('Code to debug'),
-        error: z
-          .string()
-          .optional()
-          .describe('Error message or description of the issue'),
+        error: z.string().optional().describe('Error message or description of the issue'),
         language: z.string().optional().describe('Programming language'),
       },
     },
@@ -45,7 +42,7 @@ Please:
 3. Suggest a fix with explanation
 4. Provide the corrected code
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for detailed reasoning.`,
+Use the llm_chat tool for detailed reasoning.`,
           },
         },
       ],
@@ -89,7 +86,7 @@ For each issue found, provide:
 3. **Severity**: Critical/High/Medium/Low
 4. **Fix**: How to resolve it
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough analysis.`,
+Use the llm_chat tool for thorough analysis.`,
           },
         },
       ],
@@ -100,14 +97,10 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough analysis
     'research_synthesis',
     {
       title: 'Research & Synthesis',
-      description:
-        'Research a topic and synthesize information into a structured report',
+      description: 'Research a topic and synthesize information into a structured report',
       argsSchema: {
         topic: z.string().describe('Topic to research'),
-        context: z
-          .string()
-          .optional()
-          .describe('Additional context or specific questions'),
+        context: z.string().optional().describe('Additional context or specific questions'),
         depth: z
           .enum(['brief', 'moderate', 'comprehensive'])
           .default('moderate')
@@ -131,9 +124,8 @@ Please provide:
 2. **Key Findings**: Main points with reasoning
 3. **Analysis**: Deep dive with reasoning process
 4. **Conclusion**: Synthesis and implications
-5. **Sources**: Cite reasoning steps
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for comprehensive analysis.`,
+Use the llm_chat tool for comprehensive analysis.`,
           },
         },
       ],
@@ -144,8 +136,7 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for comprehensive ana
     'strategic_planning',
     {
       title: 'Strategic Planning',
-      description:
-        'Analyze options and create strategic plans with reasoning for each decision',
+      description: 'Analyze options and create strategic plans with reasoning for each decision',
       argsSchema: {
         goal: z.string().describe('Goal or objective'),
         context: z.string().optional().describe('Situational context'),
@@ -171,7 +162,7 @@ Please provide:
 4. **Recommendation**: Best approach with detailed reasoning
 5. **Action Plan**: Step-by-step plan with rationale
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough strategic thinking.`,
+Use the llm_chat tool for thorough strategic thinking.`,
           },
         },
       ],
@@ -182,8 +173,7 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough strategi
     'explain_like_im_five',
     {
       title: "Explain Like I'm Five",
-      description:
-        'Explain complex topics in simple terms using analogies and reasoning',
+      description: 'Explain complex topics in simple terms using analogies and reasoning',
       argsSchema: {
         topic: z.string().describe('Complex topic to explain'),
         audience: z
@@ -210,7 +200,7 @@ Please:
 4. Show your reasoning for why this explanation works
 5. Build up complexity gradually if needed
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" to ensure logical explanations.`,
+Use the llm_chat tool to ensure logical explanations.`,
           },
         },
       ],

@@ -1,6 +1,6 @@
 /**
- * Resource: deepseek://usage
- * Dynamic resource showing real-time usage statistics
+ * Resource: llm://usage
+ * Real-time usage statistics
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -9,11 +9,11 @@ import { UsageTracker } from '../usage-tracker.js';
 export function registerUsageResource(server: McpServer): void {
   server.registerResource(
     'usage',
-    'deepseek://usage',
+    'llm://usage',
     {
-      title: 'DeepSeek Usage Statistics',
+      title: 'LLM Usage Statistics',
       description:
-        'Real-time usage statistics including total requests, token consumption, costs, active sessions, and cache hit ratio. Updated on every read.',
+        'Real-time usage statistics including total requests, token consumption, costs, active sessions, and cache hit ratio.',
       mimeType: 'application/json',
     },
     async (uri) => {
@@ -28,13 +28,11 @@ export function registerUsageResource(server: McpServer): void {
       };
 
       return {
-        contents: [
-          {
-            uri: uri.href,
-            mimeType: 'application/json',
-            text: JSON.stringify(usageData, null, 2),
-          },
-        ],
+        contents: [{
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(usageData, null, 2),
+        }],
       };
     }
   );

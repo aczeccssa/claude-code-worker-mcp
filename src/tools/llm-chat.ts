@@ -1,7 +1,7 @@
 /**
- * Tool: deepseek_chat
- * Chat completion with DeepSeek AI models
- * Supports multi-turn conversations via session_id
+ * Tool: llm_chat
+ * Chat completion with any configured LLM provider.
+ * Supports multi-turn conversations via session_id.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -16,19 +16,18 @@ import {
   ThinkingSchema,
   ContentSchema,
 } from '../schemas.js';
-import type { DeepSeekClient } from '../deepseek-client.js';
-import type { ChatMessage, DeepSeekChatInput } from '../types.js';
+import type { LLMClient } from '../llm-client.js';
+import type { LLMChatInput, ChatMessage } from '../types.js';
 import { getErrorMessage, getTextContent } from '../types.js';
 import type { SessionStore } from '../session.js';
 import { UsageTracker } from '../usage-tracker.js';
+import { providerRegistry } from '../providers/registry.js';
 
-/** Input type extended with session_id */
-interface DeepSeekChatInputWithSession extends DeepSeekChatInput {
+interface LLMChatInputWithSession extends LLMChatInput {
   session_id?: string;
 }
 
-/** Maximum allowed message content length (from config) */
-function validateMessageLength(input: DeepSeekChatInput): void {
+function validateMessageLength(input: LLMChatInput): void {
   const maxLen = getConfig().maxMessageLength;
   for (const msg of input.messages) {
     const textLen = getTextContent(msg.content).length;
@@ -42,22 +41,18 @@ function validateMessageLength(input: DeepSeekChatInput): void {
 
 export function registerChatTool(
   server: McpServer,
-  client: DeepSeekClient,
+  client: LLMClient,
   sessionStore: SessionStore
 ): void {
-  // Use config's defaultModel if it's a valid model name
   const cfg = getConfig();
-  const modelDefault: 'deepseek-chat' | 'deepseek-reasoner' =
-    cfg.defaultModel === 'deepseek-reasoner' ? 'deepseek-reasoner' : 'deepseek-chat';
 
   server.registerTool(
-    'deepseek_chat',
+    'llm_chat',
     {
-      title: 'DeepSeek Chat Completion',
+      title: 'LLM Chat Completion',
       description:
-        'Chat with DeepSeek AI models. Supports deepseek-chat for general conversations and ' +
-        'deepseek-reasoner for complex reasoning tasks with chain-of-thought explanations. ' +
-        'Features: multi-turn sessions (session_id), function calling (tools parameter), thinking mode, ' +
+        'Chat with any configured LLM provider (DeepSeek, OpenAI, Anthropic, Groq, and more). ' +
+        'Features: multi-turn sessions (session_id), function calling (tools parameter), thinking/reasoning mode, ' +
         'JSON output mode, multimodal input (when enabled), automatic cost tracking, and model fallback with circuit breaker resilience.',
       inputSchema: {
         messages: z
@@ -67,30 +62,28 @@ export function registerChatTool(
             'Array of conversation messages. Each message has role (system/user/assistant/tool) and content (string or array of content parts for multimodal). Tool messages require tool_call_id.'
           ),
         model: z
-          .enum(['deepseek-chat', 'deepseek-reasoner'])
-          .default(modelDefault)
+          .string()
+          .optional()
           .describe(
-            'Model to use. Both run DeepSeek V3.2 (128K context). deepseek-chat: non-thinking mode (max 8K output), deepseek-reasoner: thinking mode (max 64K output)'
+            'Model to use (provider-specific). Defaults to the configured DEFAULT_MODEL. Examples: deepseek-chat, gpt-4o, claude-sonnet-4-5, llama-3.3-70b-versatile.'
           ),
         temperature: z
           .number()
           .min(0)
           .max(2)
           .optional()
-          .describe('Sampling temperature (0-2). Higher = more random. Default: 1.0. Ignored when thinking mode is enabled.'),
+          .describe('Sampling temperature (0-2). Higher = more creative. Default: 1.0.'),
         max_tokens: z
           .number()
           .min(1)
-          .max(65536)
+          .max(200_000)
           .optional()
-          .describe('Maximum tokens to generate. deepseek-chat: max 8192, deepseek-reasoner: max 65536'),
+          .describe('Maximum tokens to generate.'),
         stream: z
           .boolean()
           .optional()
           .default(false)
-          .describe(
-            'Enable streaming mode. Returns full response after streaming completes.'
-          ),
+          .describe('Enable streaming mode. Returns the full response after streaming completes.'),
         tools: z
           .array(ToolDefinitionSchema)
           .max(128)
@@ -102,20 +95,20 @@ export function registerChatTool(
           'Controls which tool the model calls. "auto" (default), "none", "required", or {type:"function",function:{name:"..."}}'
         ),
         thinking: ThinkingSchema.describe(
-          'Enable thinking mode. When enabled, temperature/top_p/frequency_penalty/presence_penalty are automatically ignored. Use {type: "enabled"} to activate.'
+          'Enable thinking/reasoning mode (provider-specific). Use {type: "enabled"} to activate. When enabled, temperature/top_p/frequency_penalty/presence_penalty are automatically ignored.'
         ),
         json_mode: z
           .boolean()
           .optional()
           .describe(
-            'Enable JSON output mode. The model will output valid JSON. Include the word "json" in your prompt for best results. Supported by both models.'
+            'Enable JSON output mode. The model will output valid JSON. Include the word "json" in your prompt for best results.'
           ),
         session_id: z
           .string()
           .optional()
           .describe(
-            'Session ID for multi-turn conversations. When provided, previous messages from this session are prepended to the current messages. ' +
-            'If the session does not exist, it is created automatically. Omit for stateless single-turn requests.'
+            'Session ID for multi-turn conversations. When provided, previous messages from this session are prepended automatically. ' +
+            'If the session does not exist, it is created. Omit for stateless single-turn requests.'
           ),
       },
       outputSchema: {
@@ -143,18 +136,21 @@ export function registerChatTool(
           )
           .optional(),
         session_id: z.string().optional(),
+        cost_usd: z.number().optional(),
+        provider: z.string().optional(),
       },
     },
-    async (input: DeepSeekChatInputWithSession) => {
+    async (input: LLMChatInputWithSession) => {
       try {
-        // Validate message content length
         validateMessageLength(input);
 
-        // Validate input with extended schema (supports tools + session_id)
         const validated = ChatInputWithToolsSchema.parse(input);
 
-        // Multimodal guard: reject array content when multimodal is disabled
-        if (!getConfig().enableMultimodal) {
+        // Resolve model: use input model or fall back to default
+        const resolvedModel = validated.model || cfg.defaultModel;
+
+        // Multimodal guard
+        if (!cfg.enableMultimodal) {
           for (const msg of validated.messages) {
             if (Array.isArray(msg.content)) {
               throw new Error(
@@ -164,57 +160,40 @@ export function registerChatTool(
           }
         }
 
-        // JSON mode guard: warn if "json" word is not in any message content
+        // JSON mode guard
         if (validated.json_mode) {
           const hasJsonWord = validated.messages.some((m) =>
             getTextContent(m.content).toLowerCase().includes('json')
           );
           if (!hasJsonWord) {
             console.error(
-              '[DeepSeek MCP] Warning: json_mode enabled but no "json" word found in messages. Results may be unreliable.'
+              '[LLM MCP] Warning: json_mode enabled but no "json" word found in messages. Results may be unreliable.'
             );
           }
         }
 
-        // Model-aware max_tokens warnings
-        if (validated.max_tokens) {
-          if (validated.model === 'deepseek-chat' && validated.max_tokens > 8192) {
-            console.error(
-              `[DeepSeek MCP] Warning: deepseek-chat max output is 8192 tokens, requested ${validated.max_tokens}. API may truncate.`
-            );
-          }
-          if (validated.model === 'deepseek-reasoner' && validated.max_tokens > 65536) {
-            console.error(
-              `[DeepSeek MCP] Warning: deepseek-reasoner max output is 65536 tokens, requested ${validated.max_tokens}. API may truncate.`
-            );
-          }
-        }
-
-        // Session management: build full message list
-        let allMessages: ChatMessage[] = validated.messages;
+        // Session management
+        let allMessages: ChatMessage[] = validated.messages as ChatMessage[];
 
         if (validated.session_id) {
-          // Create or get session
-          const session = sessionStore.create(validated.session_id);
-          // Prepend previous session messages to current messages
+          sessionStore.create(validated.session_id);
           const previousMessages = sessionStore.getMessages(validated.session_id);
-          allMessages = [...previousMessages, ...validated.messages];
-
+          allMessages = [...previousMessages, ...validated.messages] as ChatMessage[];
           console.error(
-            `[DeepSeek MCP] Session: id=${validated.session_id}, previous_messages=${previousMessages.length}, total_messages=${allMessages.length}`
+            `[LLM MCP] Session: id=${validated.session_id}, previous=${previousMessages.length}, total=${allMessages.length}`
           );
         }
 
-        // Track if reasoner was selected (routing happens in deepseek-client)
-        const isReasonerRouted = validated.model === 'deepseek-reasoner';
-
         console.error(
-          `[DeepSeek MCP] Request: model=${validated.model}, messages=${allMessages.length}, stream=${validated.stream}${validated.tools ? `, tools=${validated.tools.length}` : ''}${validated.thinking ? `, thinking=${validated.thinking.type}` : ''}${validated.json_mode ? ', json_mode=true' : ''}${validated.session_id ? `, session=${validated.session_id}` : ''}`
+          `[LLM MCP] Request: provider=${cfg.provider}, model=${resolvedModel}, messages=${allMessages.length}, stream=${validated.stream}` +
+            (validated.tools ? `, tools=${validated.tools.length}` : '') +
+            (validated.thinking ? `, thinking=${validated.thinking.type}` : '') +
+            (validated.json_mode ? ', json_mode=true' : '') +
+            (validated.session_id ? `, session=${validated.session_id}` : '')
         );
 
-        // Build params for client
         const clientParams = {
-          model: validated.model,
+          model: resolvedModel,
           messages: allMessages,
           temperature: validated.temperature,
           max_tokens: validated.max_tokens,
@@ -226,25 +205,23 @@ export function registerChatTool(
             : undefined,
         };
 
-        // Call appropriate method based on stream parameter
         const response = validated.stream
           ? await client.createStreamingChatCompletion(clientParams)
           : await client.createChatCompletion(clientParams);
 
         console.error(
-          `[DeepSeek MCP] Response: tokens=${response.usage.total_tokens}, finish_reason=${response.finish_reason}${response.tool_calls ? `, tool_calls=${response.tool_calls.length}` : ''}`
+          `[LLM MCP] Response: tokens=${response.usage.total_tokens}, finish=${response.finish_reason}` +
+            (response.tool_calls ? `, tool_calls=${response.tool_calls.length}` : '') +
+            (response.fallback ? `, fallback=${response.fallback.fallbackModel}` : '')
         );
 
-        // Calculate cost (model-aware pricing)
         const costBreakdown = calculateCost(response.usage, response.model);
 
-        // Update session with new messages and response
+        // Update session
         if (validated.session_id) {
           const session = sessionStore.get(validated.session_id);
           if (session) {
-            // Add the new user messages to session
-            sessionStore.addMessages(validated.session_id, validated.messages);
-            // Add assistant response to session (include tool_calls for multi-turn function calling)
+            sessionStore.addMessages(validated.session_id, validated.messages as ChatMessage[]);
             sessionStore.addMessages(validated.session_id, [
               {
                 role: 'assistant',
@@ -257,20 +234,17 @@ export function registerChatTool(
           }
         }
 
-        // Track usage globally
         UsageTracker.getInstance().trackRequest(response.usage, costBreakdown.totalCost);
 
-        // Format response
+        // Format response text
         let responseText = '';
 
-        // Add reasoning content if available (for deepseek-reasoner)
         if (response.reasoning_content) {
           responseText += `<thinking>\n${response.reasoning_content}\n</thinking>\n\n`;
         }
 
         responseText += response.content;
 
-        // Format tool calls if present
         if (response.tool_calls?.length) {
           responseText += '\n\n**Function Calls:**\n';
           for (const tc of response.tool_calls) {
@@ -280,14 +254,14 @@ export function registerChatTool(
           }
         }
 
-        // Add usage stats with cost information (controlled by config)
-        if (getConfig().showCostInfo) {
+        if (cfg.showCostInfo) {
           responseText += `\n---\n**Request Information:**\n`;
-          responseText += `- **Tokens:** ${response.usage.total_tokens} (${response.usage.prompt_tokens} prompt + ${response.usage.completion_tokens} completion)\n`;
+          responseText += `- **Provider:** ${cfg.provider}\n`;
           responseText += `- **Model:** ${response.model}\n`;
+          responseText += `- **Tokens:** ${response.usage.total_tokens} (${response.usage.prompt_tokens} prompt + ${response.usage.completion_tokens} completion)\n`;
           responseText += `- **Cost:** ${formatCost(costBreakdown)}`;
-          if (isReasonerRouted) {
-            responseText += `\n- **Routed:** reasoner -> chat + thinking`;
+          if (response.fallback) {
+            responseText += `\n- **Fallback:** ${response.fallback.originalModel} → ${response.fallback.fallbackModel}`;
           }
           if (response.tool_calls?.length) {
             responseText += `\n- **Tool Calls:** ${response.tool_calls.length}`;
@@ -301,30 +275,23 @@ export function registerChatTool(
         }
 
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: responseText,
-            },
-          ],
+          content: [{ type: 'text' as const, text: responseText }],
           structuredContent: {
-            ...response,
-            ...(isReasonerRouted ? { routed_from: 'deepseek-reasoner' } : {}),
+            content: response.content,
+            reasoning_content: response.reasoning_content,
+            model: response.model,
+            usage: response.usage,
+            finish_reason: response.finish_reason,
+            tool_calls: response.tool_calls,
             cost_usd: parseFloat(costBreakdown.totalCost.toFixed(6)),
+            provider: cfg.provider,
             ...(validated.session_id ? { session_id: validated.session_id } : {}),
           } as unknown as Record<string, unknown>,
         };
       } catch (error: unknown) {
-        console.error('[DeepSeek MCP] Error:', error);
-        const errorMessage = getErrorMessage(error);
-
+        console.error('[LLM MCP] Error:', error);
         return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${errorMessage}`,
-            },
-          ],
+          content: [{ type: 'text' as const, text: `Error: ${getErrorMessage(error)}` }],
           isError: true,
         };
       }

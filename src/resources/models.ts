@@ -1,78 +1,54 @@
 /**
- * Resource: deepseek://models
- * Static resource listing available DeepSeek models with capabilities and pricing
+ * Resource: llm://models
+ * Lists all models available from the active provider
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { getPricing } from '../cost.js';
+import { providerRegistry } from '../providers/registry.js';
 
 function buildModelsData() {
-  const chatPricing = getPricing('deepseek-chat');
-  const reasonerPricing = getPricing('deepseek-reasoner');
-
-  return {
-    models: [
-      {
-        id: 'deepseek-chat',
-        name: 'DeepSeek Chat (V3.2)',
-        description: 'General-purpose chat model with function calling support',
-        context_length: 131072,
-        max_output_tokens: 8192,
-        capabilities: [
-          'chat',
-          'function_calling',
-          'json_mode',
-          'thinking_mode',
-        ],
+  try {
+    const provider = providerRegistry.getActive();
+    return {
+      provider: provider.id,
+      providerName: provider.displayName,
+      models: provider.models.map((m) => ({
+        id: m.id,
+        name: m.name,
+        description: m.description,
+        context_length: m.contextLength,
+        max_output_tokens: m.maxOutputTokens,
+        capabilities: m.capabilities,
         pricing_per_million_tokens: {
-          input_cache_hit: chatPricing.cache_hit,
-          input_cache_miss: chatPricing.cache_miss,
-          output: chatPricing.output,
+          input_cache_hit: m.pricing.cache_hit,
+          input: m.pricing.input,
+          output: m.pricing.output,
         },
-      },
-      {
-        id: 'deepseek-reasoner',
-        name: 'DeepSeek Reasoner (V3.2)',
-        description:
-          'Advanced reasoning model with chain-of-thought. Transparently routed through chat + thinking mode for full feature support including function calling.',
-        context_length: 131072,
-        max_output_tokens: 65536,
-        capabilities: [
-          'chat',
-          'reasoning',
-          'chain_of_thought',
-          'json_mode',
-          'function_calling',
-        ],
-        pricing_per_million_tokens: {
-          input_cache_hit: reasonerPricing.cache_hit,
-          input_cache_miss: reasonerPricing.cache_miss,
-          output: reasonerPricing.output,
-        },
-      },
-      // New models will be added here when officially available in the API
-    ],
-  };
+        ...(m.routesTo ? { routes_to: m.routesTo } : {}),
+      })),
+    };
+  } catch {
+    // No active provider (sandbox / pre-init scan)
+    return { provider: 'none', models: [] };
+  }
 }
 
 export function registerModelsResource(server: McpServer): void {
   server.registerResource(
     'models',
-    'deepseek://models',
+    'llm://models',
     {
-      title: 'DeepSeek Models',
+      title: 'LLM Models',
       description:
-        'List of available DeepSeek models with capabilities, context limits, and pricing information',
+        'List of available models for the active provider, with capabilities, context limits, and pricing information.',
       mimeType: 'application/json',
     },
     async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: 'application/json',
-          text: JSON.stringify(buildModelsData(), null, 2),
-        },
-      ],
+      contents: [{
+        uri: uri.href,
+        mimeType: 'application/json',
+        text: JSON.stringify(buildModelsData(), null, 2),
+      }],
     })
   );
 }

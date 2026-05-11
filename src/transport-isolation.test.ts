@@ -15,7 +15,7 @@ import { createHttpApp } from './transport-http.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { SessionStore } from './session.js';
 import { loadConfig, resetConfig } from './config.js';
-import { registerSessionsTool } from './tools/deepseek-sessions.js';
+import { registerSessionsTool } from './tools/llm-sessions.js';
 
 describe('HTTP transport — per-session SessionStore isolation', () => {
   let server: Server;
