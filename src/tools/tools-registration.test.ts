@@ -7,16 +7,12 @@ function createMockServer() {
   const tools = new Map<string, unknown>();
   return {
     registerTool: vi.fn(
-      (name: string, meta: unknown, handler: Function) => {
-        tools.set(name, { meta, handler });
+      (name: string, meta: unknown, _handler: Function) => {
+        tools.set(name, { meta });
       }
     ),
     tools,
   };
-}
-
-function createMockClient() {
-  return {} as any;
 }
 
 describe('registerAllTools', () => {
@@ -36,13 +32,19 @@ describe('registerAllTools', () => {
   });
 
   it('should register exactly 2 tools', () => {
-    registerAllTools(mockServer as any, createMockClient(), store);
+    registerAllTools(mockServer as any, {} as any, store);
     expect(mockServer.registerTool).toHaveBeenCalledTimes(2);
   });
 
-  it('should register deepseek_chat and deepseek_sessions', () => {
-    registerAllTools(mockServer as any, createMockClient(), store);
-    expect(mockServer.tools.has('deepseek_chat')).toBe(true);
-    expect(mockServer.tools.has('deepseek_sessions')).toBe(true);
+  it('should register llm_chat and llm_sessions', () => {
+    registerAllTools(mockServer as any, {} as any, store);
+    expect(mockServer.tools.has('llm_chat')).toBe(true);
+    expect(mockServer.tools.has('llm_sessions')).toBe(true);
+  });
+
+  it('should not register old deepseek tool names', () => {
+    registerAllTools(mockServer as any, {} as any, store);
+    expect(mockServer.tools.has('deepseek_chat')).toBe(false);
+    expect(mockServer.tools.has('deepseek_sessions')).toBe(false);
   });
 });

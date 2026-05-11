@@ -1,155 +1,85 @@
 /**
- * DeepSeek MCP Server Types
- * Type definitions for DeepSeek API integration with Model Context Protocol
+ * LLM MCP Server — Shared Types
+ * Re-exports provider-agnostic types from the providers layer
+ * and adds session / usage / circuit-breaker types.
  */
 
-/**
- * Supported DeepSeek models
- */
-export type DeepSeekModel = 'deepseek-chat' | 'deepseek-reasoner';
+// ─── Re-export provider core types ────────────────────────────
+export type {
+  MessageRole,
+  TextContentPart,
+  ImageContentPart,
+  ContentPart,
+  ChatMessage,
+  FunctionDefinition,
+  ToolDefinition,
+  ToolChoice,
+  ToolCall,
+  CompletionParams,
+  CompletionResponse,
+  TokenUsage,
+  FallbackInfo,
+  ModelDefinition,
+  ModelPricing,
+  ModelCapability,
+  IModelProvider,
+} from './providers/types.js';
 
-/**
- * Message role in conversation
- */
-export type MessageRole = 'system' | 'user' | 'assistant' | 'tool';
+// ─── Session types ─────────────────────────────────────────────
 
-// ─── Multimodal Content Types ───────────────────────────────────
-
-/**
- * Text content part (standard message content)
- */
-export interface TextContentPart {
-  type: 'text';
-  text: string;
-}
-
-/**
- * Image content part (multimodal input)
- */
-export interface ImageContentPart {
-  type: 'image_url';
-  image_url: {
-    url: string;
-    detail?: 'auto' | 'low' | 'high';
-  };
-}
-
-/**
- * Content part for multimodal messages
- */
-export type ContentPart = TextContentPart | ImageContentPart;
-
-/**
- * Chat message structure
- */
-export interface ChatMessage {
-  role: MessageRole;
-  content: string | ContentPart[];
-  tool_call_id?: string;
-  tool_calls?: ToolCall[];
-}
-
-/**
- * Extract text from content (string or ContentPart array).
- * For array content, concatenates all text parts.
- */
-export function getTextContent(content: string | ContentPart[]): string {
-  if (typeof content === 'string') return content;
-  return content
-    .filter((p): p is TextContentPart => p.type === 'text')
-    .map((p) => p.text)
-    .join('');
-}
-
-// ─── Function Calling Types ─────────────────────────────────────
-
-/**
- * Function definition within a tool
- */
-export interface FunctionDefinition {
-  name: string;
-  description?: string;
-  parameters?: Record<string, unknown>;
-  strict?: boolean;
-}
-
-/**
- * Tool definition for function calling
- */
-export interface ToolDefinition {
-  type: 'function';
-  function: FunctionDefinition;
-}
-
-/**
- * Controls which tool the model calls
- */
-export type ToolChoice =
-  | 'auto'
-  | 'none'
-  | 'required'
-  | { type: 'function'; function: { name: string } };
-
-/**
- * Tool call returned by the model
- */
-export interface ToolCall {
+export interface Session {
   id: string;
-  type: 'function';
-  function: {
-    name: string;
-    arguments: string;
-  };
+  messages: import('./providers/types.js').ChatMessage[];
+  createdAt: number;
+  lastAccessedAt: number;
+  totalCost: number;
+  requestCount: number;
 }
 
-// ─── Request/Response Types ─────────────────────────────────────
-
-/**
- * Parameters for chat completion request
- */
-export interface ChatCompletionParams {
-  model: DeepSeekModel;
-  messages: ChatMessage[];
-  temperature?: number;
-  max_tokens?: number;
-  top_p?: number;
-  frequency_penalty?: number;
-  presence_penalty?: number;
-  stop?: string | string[];
-  tools?: ToolDefinition[];
-  tool_choice?: ToolChoice;
-  thinking?: { type: 'enabled' | 'disabled' };
-  response_format?: { type: 'json_object' };
+export interface SessionInfo {
+  id: string;
+  messageCount: number;
+  createdAt: number;
+  lastAccessedAt: number;
+  totalCost: number;
+  requestCount: number;
 }
 
-/**
- * Response from DeepSeek chat completion
- */
-export interface ChatCompletionResponse {
-  content: string;
-  reasoning_content?: string;
-  model: string;
-  usage: {
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
-    prompt_cache_hit_tokens?: number;
-    prompt_cache_miss_tokens?: number;
-  };
-  finish_reason: string;
-  tool_calls?: ToolCall[];
+// ─── Circuit Breaker types ─────────────────────────────────────
+
+export type CircuitBreakerState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+
+export interface CircuitBreakerStatus {
+  state: CircuitBreakerState;
+  failureCount: number;
+  lastFailureTime: number;
 }
 
+// ─── Usage Tracking types ──────────────────────────────────────
+
+export interface UsageStats {
+  totalRequests: number;
+  totalTokens: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalCost: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+  activeSessions: number;
+}
+
+// ─── Tool input type ───────────────────────────────────────────
+
 /**
- * Tool input schema for deepseek_chat tool
+ * Input schema for the llm_chat tool
  */
-export interface DeepSeekChatInput {
+export interface LLMChatInput {
   messages: Array<{
     role: string;
-    content: string | ContentPart[];
+    content: string | import('./providers/types.js').ContentPart[];
     tool_call_id?: string;
   }>;
-  model?: 'deepseek-chat' | 'deepseek-reasoner';
+  model?: string;
   temperature?: number;
   max_tokens?: number;
   stream?: boolean;
@@ -169,12 +99,12 @@ export interface DeepSeekChatInput {
     | { type: 'function'; function: { name: string } };
   thinking?: { type: 'enabled' | 'disabled' };
   json_mode?: boolean;
+  session_id?: string;
 }
 
-/**
- * Error response structure
- */
-export interface DeepSeekError {
+// ─── Error response ────────────────────────────────────────────
+
+export interface LLMError {
   error: {
     message: string;
     type: string;
@@ -182,152 +112,10 @@ export interface DeepSeekError {
   };
 }
 
-// ─── OpenAI SDK Extension Types (DeepSeek-specific) ────────────
+// ─── Type guards ───────────────────────────────────────────────
 
 /**
- * DeepSeek chat completion message (extends OpenAI with reasoning_content)
- */
-export interface DeepSeekChatCompletionMessage {
-  content: string | null;
-  role: 'assistant';
-  tool_calls?: Array<{
-    id: string;
-    type: 'function';
-    function: { name: string; arguments: string };
-  }>;
-  reasoning_content?: string;
-}
-
-/**
- * DeepSeek chat completion choice
- */
-export interface DeepSeekChatCompletionChoice {
-  message: DeepSeekChatCompletionMessage;
-  finish_reason: string;
-  index: number;
-}
-
-/**
- * DeepSeek chat completion response (extends OpenAI response)
- */
-export interface DeepSeekRawResponse {
-  id: string;
-  choices: DeepSeekChatCompletionChoice[];
-  model: string;
-  usage?: {
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
-    prompt_cache_hit_tokens?: number;
-    prompt_cache_miss_tokens?: number;
-  };
-}
-
-/**
- * DeepSeek stream delta
- */
-export interface DeepSeekStreamDelta {
-  content?: string;
-  reasoning_content?: string;
-  tool_calls?: Array<{
-    index: number;
-    id?: string;
-    type?: 'function';
-    function?: { name?: string; arguments?: string };
-  }>;
-}
-
-/**
- * DeepSeek stream chunk
- */
-export interface DeepSeekStreamChunk {
-  choices: Array<{
-    delta: DeepSeekStreamDelta;
-    finish_reason: string | null;
-  }>;
-  model: string;
-  usage?: {
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
-    prompt_cache_hit_tokens?: number;
-    prompt_cache_miss_tokens?: number;
-  };
-}
-
-// ─── Session Types ─────────────────────────────────────────────
-
-/**
- * Session data for multi-turn conversations
- */
-export interface Session {
-  id: string;
-  messages: ChatMessage[];
-  createdAt: number;
-  lastAccessedAt: number;
-  totalCost: number;
-  requestCount: number;
-}
-
-/**
- * Session info for listing (without full message history)
- */
-export interface SessionInfo {
-  id: string;
-  messageCount: number;
-  createdAt: number;
-  lastAccessedAt: number;
-  totalCost: number;
-  requestCount: number;
-}
-
-// ─── Circuit Breaker Types ─────────────────────────────────────
-
-/**
- * Circuit breaker states
- */
-export type CircuitBreakerState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
-
-/**
- * Circuit breaker status info
- */
-export interface CircuitBreakerStatus {
-  state: CircuitBreakerState;
-  failureCount: number;
-  lastFailureTime: number;
-}
-
-// ─── Usage Tracking Types ──────────────────────────────────────
-
-/**
- * Aggregated usage statistics
- */
-export interface UsageStats {
-  totalRequests: number;
-  totalTokens: number;
-  totalPromptTokens: number;
-  totalCompletionTokens: number;
-  totalCost: number;
-  cacheHitTokens: number;
-  cacheMissTokens: number;
-  activeSessions: number;
-}
-
-// ─── Fallback Types ────────────────────────────────────────────
-
-/**
- * Fallback information attached to responses
- */
-export interface FallbackInfo {
-  originalModel: string;
-  fallbackModel: string;
-  reason: string;
-}
-
-// ─── Type Guards ───────────────────────────────────────────────
-
-/**
- * Check if a message has reasoning_content (DeepSeek Reasoner)
+ * Check if a message object has a reasoning_content field
  */
 export function hasReasoningContent(
   message: unknown
@@ -341,10 +129,23 @@ export function hasReasoningContent(
 }
 
 /**
- * Extract error message from unknown error
+ * Extract error message from unknown thrown value
  */
 export function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === 'string') return error;
   return 'Unknown error';
+}
+
+/**
+ * Extract plain text from content (string or ContentPart[])
+ */
+export function getTextContent(
+  content: string | Array<{ type: string; text?: string }>
+): string {
+  if (typeof content === 'string') return content;
+  return content
+    .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
+    .map((p) => p.text)
+    .join('');
 }

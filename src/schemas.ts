@@ -1,6 +1,7 @@
 /**
  * Zod Schemas Module
- * Input validation schemas for DeepSeek MCP Server
+ * Input validation schemas for the LLM MCP Server.
+ * Model enum is now open (z.string()) — providers validate model availability at runtime.
  */
 
 import { z } from 'zod';
@@ -43,11 +44,10 @@ export const ThinkingSchema = z
 
 export const ChatInputSchema = z.object({
   messages: z.array(MessageSchema).min(1),
-  model: z
-    .enum(['deepseek-chat', 'deepseek-reasoner'])
-    .default('deepseek-chat'),
+  /** Open string — validated against provider model catalogue at runtime */
+  model: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
-  max_tokens: z.number().min(1).max(65536).optional(),
+  max_tokens: z.number().min(1).max(200_000).optional(),
   stream: z.boolean().optional().default(false),
   thinking: ThinkingSchema,
   json_mode: z.boolean().optional(),
@@ -71,9 +71,7 @@ export const ToolChoiceSchema = z.union([
   z.enum(['auto', 'none', 'required']),
   z.object({
     type: z.literal('function'),
-    function: z.object({
-      name: z.string().min(1),
-    }),
+    function: z.object({ name: z.string().min(1) }),
   }),
 ]);
 
@@ -85,11 +83,10 @@ export const ExtendedMessageSchema = z.object({
 
 export const ChatInputWithToolsSchema = z.object({
   messages: z.array(ExtendedMessageSchema).min(1),
-  model: z
-    .enum(['deepseek-chat', 'deepseek-reasoner'])
-    .default('deepseek-chat'),
+  /** Open string — validated against provider model catalogue at runtime */
+  model: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
-  max_tokens: z.number().min(1).max(65536).optional(),
+  max_tokens: z.number().min(1).max(200_000).optional(),
   stream: z.boolean().optional().default(false),
   tools: z.array(ToolDefinitionSchema).max(128).optional(),
   tool_choice: ToolChoiceSchema.optional(),

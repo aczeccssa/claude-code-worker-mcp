@@ -12,8 +12,7 @@ export function registerAdvancedPrompts(server: McpServer): void {
     'mathematical_proof',
     {
       title: 'Mathematical Proof',
-      description:
-        'Prove mathematical statements with rigorous step-by-step reasoning',
+      description: 'Prove mathematical statements with rigorous step-by-step reasoning',
       argsSchema: {
         statement: z.string().describe('Mathematical statement to prove'),
         context: z.string().optional().describe('Mathematical context or axioms'),
@@ -36,7 +35,7 @@ Provide:
 3. **Proof**: Step-by-step logical reasoning
 4. **Conclusion**: QED statement
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for strict logical reasoning.`,
+Use the llm_chat tool for strict logical reasoning.`,
           },
         },
       ],
@@ -47,8 +46,7 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for strict logical re
     'argument_validation',
     {
       title: 'Argument Validation',
-      description:
-        'Analyze arguments for logical fallacies and reasoning errors',
+      description: 'Analyze arguments for logical fallacies and reasoning errors',
       argsSchema: {
         argument: z.string().describe('Argument to validate'),
         type: z
@@ -79,7 +77,7 @@ Please identify:
 6. **Validity**: Is the reasoning sound?
 7. **Improvements**: How to strengthen the argument
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough logical analysis.`,
+Use the llm_chat tool for thorough logical analysis.`,
           },
         },
       ],
@@ -90,20 +88,11 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough logical 
     'creative_ideation',
     {
       title: 'Creative Ideation',
-      description:
-        'Generate creative ideas with reasoning for feasibility and value',
+      description: 'Generate creative ideas with reasoning for feasibility and value',
       argsSchema: {
         challenge: z.string().describe('Problem or challenge to solve'),
-        constraints: z
-          .string()
-          .optional()
-          .describe('Constraints or requirements'),
-        quantity: z
-          .number()
-          .min(1)
-          .max(20)
-          .default(5)
-          .describe('Number of ideas to generate'),
+        constraints: z.string().optional().describe('Constraints or requirements'),
+        quantity: z.number().min(1).max(20).default(5).describe('Number of ideas to generate'),
       },
     },
     ({ challenge, constraints, quantity }, _extra) => ({
@@ -125,7 +114,7 @@ For each idea, provide:
 4. **Value**: Potential impact
 5. **Next Steps**: How to validate/implement
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for reasoned creativity.`,
+Use the llm_chat tool for reasoned creativity.`,
           },
         },
       ],
@@ -136,8 +125,7 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for reasoned creativi
     'cost_comparison',
     {
       title: 'LLM Cost Comparison',
-      description:
-        'Compare costs of different LLMs for a task and show savings with DeepSeek',
+      description: 'Compare costs of different LLM providers for a given task',
       argsSchema: {
         task: z.string().describe('Task description'),
         estimated_tokens: z
@@ -157,18 +145,21 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for reasoned creativi
 Task: ${task}
 Estimated tokens: ${estimated_tokens} (prompt + completion)
 
-Calculate costs for:
-1. **DeepSeek Chat**: $0.14/1M prompt + $0.28/1M completion
-2. **DeepSeek Reasoner**: $0.42/1M prompt + $0.42/1M completion
-3. **Claude Sonnet**: $3/1M prompt + $15/1M completion
-4. **GPT-4**: $2.50/1M prompt + $10/1M completion
+Calculate costs for common providers:
+1. **DeepSeek Chat**: $0.28/1M input + $0.42/1M output
+2. **DeepSeek Reasoner**: $0.28/1M input + $0.42/1M output
+3. **GPT-4o**: $2.50/1M input + $10/1M output
+4. **GPT-4o-mini**: $0.15/1M input + $0.60/1M output
+5. **Claude Sonnet 4.5**: $3/1M input + $15/1M output
+6. **Claude Haiku 3.5**: $0.80/1M input + $4/1M output
+7. **Groq Llama 3.3 70B**: $0.59/1M input + $0.79/1M output
 
 Show:
-- Cost breakdown per model
-- Savings percentage with DeepSeek
-- When to use which model (cost vs quality)
+- Cost breakdown per provider
+- Relative savings compared to most expensive
+- Recommendation based on task type (cost vs quality vs speed)
 
-Use the deepseek_chat tool with model: "deepseek-chat" for this analysis.`,
+Use the llm_chat tool for this analysis.`,
           },
         },
       ],
@@ -179,8 +170,7 @@ Use the deepseek_chat tool with model: "deepseek-chat" for this analysis.`,
     'pair_programming',
     {
       title: 'Pair Programming',
-      description:
-        'Interactive coding assistant that explains reasoning for code decisions',
+      description: 'Interactive coding assistant that explains reasoning for code decisions',
       argsSchema: {
         task: z.string().describe('Coding task'),
         language: z.string().describe('Programming language'),
@@ -209,7 +199,7 @@ Please:
 4. **Test**: Suggest test cases with reasoning
 5. **Optimize**: Mention potential improvements
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for thoughtful code generation.`,
+Use the llm_chat tool for thoughtful code generation.`,
           },
         },
       ],

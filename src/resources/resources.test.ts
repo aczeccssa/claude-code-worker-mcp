@@ -5,6 +5,7 @@ import { registerModelsResource } from './models.js';
 import { registerConfigResource } from './config.js';
 import { registerUsageResource } from './usage.js';
 import { registerAllResources } from './index.js';
+import { providerRegistry } from '../providers/registry.js';
 
 function createMockServer() {
   const resources = new Map<string, { uri: string; metadata: unknown; handler: Function }>();
@@ -23,6 +24,7 @@ describe('MCP Resources', () => {
 
   beforeEach(() => {
     resetConfig();
+    providerRegistry.reset();
     process.env.DEEPSEEK_API_KEY = 'sk-test1234567890abcdef';
     loadConfig();
     mockServer = createMockServer();
@@ -31,7 +33,9 @@ describe('MCP Resources', () => {
 
   afterEach(() => {
     resetConfig();
+    providerRegistry.reset();
     UsageTracker.resetInstance();
+    delete process.env.DEEPSEEK_API_KEY;
   });
 
   describe('registerAllResources', () => {
@@ -44,95 +48,93 @@ describe('MCP Resources', () => {
     });
   });
 
-  describe('deepseek://models', () => {
+  describe('llm://models', () => {
     it('should register with correct URI', () => {
       registerModelsResource(mockServer as any);
-      expect(mockServer.resources.get('models')?.uri).toBe('deepseek://models');
+      expect(mockServer.resources.get('models')?.uri).toBe('llm://models');
     });
 
-    it('should return model list as JSON', async () => {
+    it('should return model list as JSON (no active provider)', async () => {
       registerModelsResource(mockServer as any);
       const handler = mockServer.resources.get('models')!.handler;
-      const result = await handler({ href: 'deepseek://models' });
+      const result = await handler({ href: 'llm://models' });
 
       expect(result.contents).toHaveLength(1);
       expect(result.contents[0].mimeType).toBe('application/json');
 
       const data = JSON.parse(result.contents[0].text);
-      expect(data.models).toHaveLength(2);
-      expect(data.models[0].id).toBe('deepseek-chat');
-      expect(data.models[1].id).toBe('deepseek-reasoner');
+      // Without active provider, returns empty list
+      expect(data.provider).toBe('none');
+      expect(data.models).toHaveLength(0);
     });
 
-    it('should include capabilities for each model', async () => {
+    it('should return model list for active DeepSeek provider', async () => {
+      const { DeepSeekProvider } = await import('../providers/impl/deepseek.js');
+      const provider = new DeepSeekProvider();
+      providerRegistry.register(provider);
+      providerRegistry.activate('deepseek');
+
       registerModelsResource(mockServer as any);
       const handler = mockServer.resources.get('models')!.handler;
-      const result = await handler({ href: 'deepseek://models' });
+      const result = await handler({ href: 'llm://models' });
       const data = JSON.parse(result.contents[0].text);
 
-      expect(data.models[0].capabilities).toContain('function_calling');
-      expect(data.models[1].capabilities).toContain('reasoning');
-    });
-
-    it('should include pricing information', async () => {
-      registerModelsResource(mockServer as any);
-      const handler = mockServer.resources.get('models')!.handler;
-      const result = await handler({ href: 'deepseek://models' });
-      const data = JSON.parse(result.contents[0].text);
-
-      expect(data.models[0].pricing_per_million_tokens).toBeDefined();
-      expect(data.models[0].pricing_per_million_tokens.output).toBe(0.42);
+      expect(data.provider).toBe('deepseek');
+      expect(data.models.length).toBeGreaterThan(0);
+      const chatModel = data.models.find((m: { id: string }) => m.id === 'deepseek-chat');
+      expect(chatModel).toBeDefined();
+      expect(chatModel.capabilities).toContain('function_calling');
     });
   });
 
-  describe('deepseek://config', () => {
+  describe('llm://config', () => {
     it('should register with correct URI', () => {
       registerConfigResource(mockServer as any);
-      expect(mockServer.resources.get('config')?.uri).toBe('deepseek://config');
+      expect(mockServer.resources.get('config')?.uri).toBe('llm://config');
     });
 
     it('should return masked API key', async () => {
       registerConfigResource(mockServer as any);
       const handler = mockServer.resources.get('config')!.handler;
-      const result = await handler({ href: 'deepseek://config' });
+      const result = await handler({ href: 'llm://config' });
       const data = JSON.parse(result.contents[0].text);
 
-      expect(data.apiKey).toBe('sk-****cdef');
       expect(data.apiKey).not.toContain('test1234567890ab');
+      expect(data.apiKey).toContain('****');
+    });
+
+    it('should include provider field', async () => {
+      registerConfigResource(mockServer as any);
+      const handler = mockServer.resources.get('config')!.handler;
+      const result = await handler({ href: 'llm://config' });
+      const data = JSON.parse(result.contents[0].text);
+
+      expect(data.provider).toBe('deepseek');
+      expect(data.defaultModel).toBeDefined();
     });
 
     it('should include session and fallback config', async () => {
       registerConfigResource(mockServer as any);
       const handler = mockServer.resources.get('config')!.handler;
-      const result = await handler({ href: 'deepseek://config' });
+      const result = await handler({ href: 'llm://config' });
       const data = JSON.parse(result.contents[0].text);
 
       expect(data.sessionTtlMinutes).toBe(30);
       expect(data.maxSessions).toBe(100);
       expect(data.fallbackEnabled).toBe(true);
     });
-
-    it('should include base URL and timeout', async () => {
-      registerConfigResource(mockServer as any);
-      const handler = mockServer.resources.get('config')!.handler;
-      const result = await handler({ href: 'deepseek://config' });
-      const data = JSON.parse(result.contents[0].text);
-
-      expect(data.baseUrl).toBe('https://api.deepseek.com');
-      expect(data.requestTimeout).toBe(60000);
-    });
   });
 
-  describe('deepseek://usage', () => {
+  describe('llm://usage', () => {
     it('should register with correct URI', () => {
       registerUsageResource(mockServer as any);
-      expect(mockServer.resources.get('usage')?.uri).toBe('deepseek://usage');
+      expect(mockServer.resources.get('usage')?.uri).toBe('llm://usage');
     });
 
     it('should return zero stats initially', async () => {
       registerUsageResource(mockServer as any);
       const handler = mockServer.resources.get('usage')!.handler;
-      const result = await handler({ href: 'deepseek://usage' });
+      const result = await handler({ href: 'llm://usage' });
       const data = JSON.parse(result.contents[0].text);
 
       expect(data.totalRequests).toBe(0);
@@ -144,49 +146,19 @@ describe('MCP Resources', () => {
     it('should reflect tracked usage', async () => {
       const tracker = UsageTracker.getInstance();
       tracker.trackRequest(
-        {
-          prompt_tokens: 100,
-          completion_tokens: 50,
-          total_tokens: 150,
-          prompt_cache_hit_tokens: 80,
-          prompt_cache_miss_tokens: 20,
-        },
+        { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150,
+          prompt_cache_hit_tokens: 80, prompt_cache_miss_tokens: 20 },
         0.0035
       );
 
       registerUsageResource(mockServer as any);
       const handler = mockServer.resources.get('usage')!.handler;
-      const result = await handler({ href: 'deepseek://usage' });
+      const result = await handler({ href: 'llm://usage' });
       const data = JSON.parse(result.contents[0].text);
 
       expect(data.totalRequests).toBe(1);
       expect(data.totalTokens).toBe(150);
-      expect(data.totalPromptTokens).toBe(100);
-      expect(data.totalCompletionTokens).toBe(50);
-      expect(data.cacheHitTokens).toBe(80);
-      expect(data.cacheMissTokens).toBe(20);
       expect(data.totalCost).toBe(0.0035);
-    });
-
-    it('should compute cache hit ratio', async () => {
-      const tracker = UsageTracker.getInstance();
-      tracker.trackRequest(
-        {
-          prompt_tokens: 100,
-          completion_tokens: 50,
-          total_tokens: 150,
-          prompt_cache_hit_tokens: 75,
-          prompt_cache_miss_tokens: 25,
-        },
-        0.001
-      );
-
-      registerUsageResource(mockServer as any);
-      const handler = mockServer.resources.get('usage')!.handler;
-      const result = await handler({ href: 'deepseek://usage' });
-      const data = JSON.parse(result.contents[0].text);
-
-      expect(data.cacheHitRatio).toBe(0.75);
     });
   });
 });

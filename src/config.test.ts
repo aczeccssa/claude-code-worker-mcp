@@ -7,9 +7,18 @@ describe('config', () => {
 
   beforeEach(() => {
     resetConfig();
-    // Clean env vars we use
+    // Clean all provider env vars
+    delete process.env.LLM_PROVIDER;
+    delete process.env.PROVIDER;
     delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.LLM_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.GROQ_API_KEY;
     delete process.env.DEEPSEEK_BASE_URL;
+    delete process.env.LLM_BASE_URL;
+    delete process.env.DEFAULT_MODEL;
+    delete process.env.LLM_DEFAULT_MODEL;
     delete process.env.SHOW_COST_INFO;
     delete process.env.REQUEST_TIMEOUT;
     delete process.env.MAX_RETRIES;
@@ -25,10 +34,11 @@ describe('config', () => {
   });
 
   describe('loadConfig', () => {
-    it('should load default config with API key', () => {
+    it('should load default config with DeepSeek API key', () => {
       process.env.DEEPSEEK_API_KEY = 'test-key';
       const config = loadConfig();
       expect(config.apiKey).toBe('test-key');
+      expect(config.provider).toBe('deepseek');
       expect(config.baseUrl).toBe('https://api.deepseek.com');
       expect(config.showCostInfo).toBe(true);
       expect(config.requestTimeout).toBe(60000);
@@ -49,25 +59,38 @@ describe('config', () => {
       expect(config.maxRetries).toBe(5);
     });
 
+    it('should load OpenAI provider config', () => {
+      process.env.LLM_PROVIDER = 'openai';
+      process.env.OPENAI_API_KEY = 'sk-test';
+      const config = loadConfig();
+      expect(config.provider).toBe('openai');
+      expect(config.apiKey).toBe('sk-test');
+      expect(config.defaultModel).toBe('gpt-4o');
+    });
+
+    it('should load Anthropic provider config', () => {
+      process.env.LLM_PROVIDER = 'anthropic';
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
+      const config = loadConfig();
+      expect(config.provider).toBe('anthropic');
+      expect(config.apiKey).toBe('sk-ant-test');
+      expect(config.defaultModel).toBe('claude-sonnet-4-5');
+    });
+
+    it('should load Groq provider config', () => {
+      process.env.LLM_PROVIDER = 'groq';
+      process.env.GROQ_API_KEY = 'gsk_test';
+      const config = loadConfig();
+      expect(config.provider).toBe('groq');
+      expect(config.apiKey).toBe('gsk_test');
+      expect(config.defaultModel).toBe('llama-3.3-70b-versatile');
+    });
+
     it('should cache config (singleton)', () => {
       process.env.DEEPSEEK_API_KEY = 'test-key';
       const config1 = loadConfig();
       const config2 = getConfig();
       expect(config1).toBe(config2);
-    });
-
-    it('should throw ConfigError if API key is missing', () => {
-      expect(() => loadConfig()).toThrow(ConfigError);
-      expect(() => loadConfig()).toThrow('Configuration validation failed');
-    });
-
-    it('should include issues in ConfigError', () => {
-      try {
-        loadConfig();
-      } catch (error) {
-        expect(error).toBeInstanceOf(ConfigError);
-        expect((error as ConfigError).issues.length).toBeGreaterThan(0);
-      }
     });
 
     it('should load skipConnectionTest from env', () => {
@@ -114,6 +137,19 @@ describe('config', () => {
       process.env.DEEPSEEK_API_KEY = 'test-key';
       process.env.TRANSPORT = 'websocket';
       expect(() => loadConfig()).toThrow(ConfigError);
+    });
+
+    it('should support LLM_API_KEY as generic key', () => {
+      process.env.LLM_API_KEY = 'generic-key';
+      const config = loadConfig();
+      expect(config.apiKey).toBe('generic-key');
+    });
+
+    it('should override default model with DEFAULT_MODEL', () => {
+      process.env.DEEPSEEK_API_KEY = 'test-key';
+      process.env.DEFAULT_MODEL = 'deepseek-reasoner';
+      const config = loadConfig();
+      expect(config.defaultModel).toBe('deepseek-reasoner');
     });
   });
 

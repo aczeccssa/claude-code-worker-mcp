@@ -1,12 +1,12 @@
 {
-  "name": "@arikusi/deepseek-mcp-server",
-  "version": "1.7.0",
-  "mcpName": "io.github.arikusi/deepseek",
-  "description": "MCP Server for DeepSeek API integration - enables Claude Code to use DeepSeek Chat and Reasoner models",
+  "name": "@aczeccssa/llm-mcp-server",
+  "version": "2.0.0",
+  "mcpName": "io.github.aczeccssa/llm-mcp",
+  "description": "Multi-provider LLM MCP Server — DeepSeek, OpenAI, Anthropic, Groq, and any OpenAI-compatible API",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
-    "deepseek-mcp-server": "dist/index.js"
+    "llm-mcp-server": "dist/index.js"
   },
   "scripts": {
     "build": "tsc",
@@ -22,36 +22,37 @@
   "keywords": [
     "mcp",
     "model-context-protocol",
+    "llm",
+    "multi-provider",
     "deepseek",
-    "deepseek-api",
-    "deepseek-chat",
-    "deepseek-reasoner",
-    "deepseek-r1",
+    "openai",
+    "anthropic",
+    "groq",
+    "claude",
+    "gpt",
     "claude-code",
     "ai",
-    "llm",
     "openai-compatible",
     "function-calling",
     "tool-use",
     "session-management",
     "circuit-breaker",
     "model-fallback",
-    "gemini-cli",
     "mcp-server",
     "docker",
     "http-transport",
     "streamable-http"
   ],
-  "author": "arikusi",
+  "author": "aczeccssa",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/arikusi/deepseek-mcp-server"
+    "url": "https://github.com/aczeccssa/claude-code-worker-mcp"
   },
   "bugs": {
-    "url": "https://github.com/arikusi/deepseek-mcp-server/issues"
+    "url": "https://github.com/aczeccssa/claude-code-worker-mcp/issues"
   },
-  "homepage": "https://github.com/arikusi/deepseek-mcp-server#readme",
+  "homepage": "https://github.com/aczeccssa/claude-code-worker-mcp#readme",
   "publishConfig": {
     "access": "public"
   },

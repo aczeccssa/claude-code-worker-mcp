@@ -11,17 +11,11 @@ export function registerFunctionCallingPrompts(server: McpServer): void {
     'function_call_debug',
     {
       title: 'Function Calling Debug',
-      description:
-        'Debug function calling issues with DeepSeek models',
+      description: 'Debug function calling issues with LLM models',
       argsSchema: {
         tools_json: z.string().describe('JSON string of tool definitions'),
-        messages_json: z
-          .string()
-          .describe('JSON string of conversation messages'),
-        error: z
-          .string()
-          .optional()
-          .describe('Error message or unexpected behavior'),
+        messages_json: z.string().describe('JSON string of conversation messages'),
+        error: z.string().optional().describe('Error message or unexpected behavior'),
       },
     },
     ({ tools_json, messages_json, error }, _extra) => ({
@@ -51,7 +45,7 @@ Please analyze:
 4. **Fix**: Suggest corrected tool definitions and/or messages
 5. **Best Practices**: Tips for reliable function calling
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough analysis.`,
+Use the llm_chat tool for thorough analysis.`,
           },
         },
       ],
@@ -62,12 +56,9 @@ Use the deepseek_chat tool with model: "deepseek-reasoner" for thorough analysis
     'create_function_schema',
     {
       title: 'Create Function Schema',
-      description:
-        'Generate JSON Schema for function calling from natural language description',
+      description: 'Generate JSON Schema for function calling from natural language description',
       argsSchema: {
-        description: z
-          .string()
-          .describe('Natural language description of the function'),
+        description: z.string().describe('Natural language description of the function'),
         examples: z.string().optional().describe('Example inputs/outputs'),
       },
     },
@@ -87,11 +78,11 @@ Generate:
 2. **Parameters**: Well-typed JSON Schema with descriptions for each parameter
 3. **Required Fields**: Which parameters are required
 4. **Example Call**: Show an example of how the model would call this function
-5. **Usage**: How to use this with the deepseek_chat tool's \`tools\` parameter
+5. **Usage**: How to use this with the llm_chat tool's \`tools\` parameter
 
 Output the tool definition as a JSON code block ready to use.
 
-Use the deepseek_chat tool with model: "deepseek-reasoner" for precise schema generation.`,
+Use the llm_chat tool for precise schema generation.`,
           },
         },
       ],
